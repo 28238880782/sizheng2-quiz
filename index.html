@@ -88,7 +88,7 @@
   .pbar{height:3px;background:#E4E8F0;overflow:hidden}
   .pbar i{display:block;height:100%;background:linear-gradient(90deg,#6E88FF,#4E6BF6);border-radius:0 3px 3px 0;transition:width .28s ease}
   .qbody{padding:14px 15px calc(96px + env(safe-area-inset-bottom))}
-  .qmeta{display:flex;align-items:center;gap:7px;margin-bottom:10px}
+  .qmeta{display:flex;align-items:center;gap:7px;row-gap:6px;flex-wrap:wrap;margin-bottom:10px}
   .chip{font-size:.68rem;padding:3px 9px;border-radius:20px;background:var(--card3);color:var(--sub);font-weight:600}
   .chip.type{background:var(--accent-l);color:var(--accent)}
   .chip.hintchip{background:#FFF6E8;color:#9A6516;font-weight:500}
@@ -187,7 +187,7 @@
   .link{font-size:.72rem;color:var(--accent);background:none;border:0;padding:3px 2px}
   .link.mut{color:var(--muted)}
   .detail{display:none;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:.84rem;color:var(--sub);line-height:1.6}
-  .item.open .detail{display:block;display:block}
+  .item.open .detail{display:block}
   .detail .o{margin-top:4px}
   .detail .o.ans{color:#117A56;font-weight:600}
   /* ---------- 其他 ---------- */
@@ -201,6 +201,27 @@
   @keyframes fade{from{opacity:0}to{opacity:1}}
   @keyframes slideup{from{transform:translateY(30px)}to{transform:translateY(0)}}
   @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+  /* ===== 增强：继续练习 / 宽卡片 / 章节标签 ===== */
+  .acard.wide{grid-column:span 2;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+  .acard.wide .head{flex:none}
+  .acard.wide .d{text-align:right}
+  .resume{display:flex;align-items:center;gap:10px;margin-top:12px;padding:12px 14px;border-radius:16px;
+    background:linear-gradient(160deg,#EAF0FF,#F7F9FF);border:1px solid #DCE4FB;cursor:pointer;
+    transition:transform .15s cubic-bezier(.34,1.56,.64,1),box-shadow .15s}
+  .resume:active{transform:scale(.98)}
+  .resume .rt{flex:1;font-size:.86rem;font-weight:600;color:#2B3A67;min-width:0}
+  .resume .rd{font-size:.7rem;color:#6C7AA5;font-weight:400;margin-top:3px}
+  .resume .go{font-size:.76rem;color:var(--accent);font-weight:600;flex:none}
+  .pill.chap{background:#EEF1F8;color:#5C6270;font-weight:500;max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* ===== 题库章节筛选条 ===== */
+  .chbar{display:flex;gap:6px;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}
+  .chbar::-webkit-scrollbar{display:none}
+  .chpill{flex:none;font-size:.72rem;padding:6px 11px;border-radius:20px;border:1px solid var(--line);
+    background:var(--card);color:var(--sub);font-weight:500;white-space:nowrap;
+    transition:transform .13s cubic-bezier(.34,1.56,.64,1)}
+  .chpill:active{transform:scale(.94)}
+  .chpill.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .chpill i{font-style:normal;font-size:.64rem;opacity:.75;margin-left:5px}
   /* ===== 章节练习 ===== */
   .chwrap{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
   .chbtn{flex:1 1 calc(50% - 8px);min-width:132px;display:flex;align-items:center;justify-content:space-between;
@@ -243,6 +264,7 @@
     var d = {};
     try{ d = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; }catch(e){ d = {}; }
     return {
+      progress: (d && d.progress) || null,
       wrong: Array.isArray(d.wrong)? d.wrong : [],
       fav: Array.isArray(d.fav)? d.fav : [],
       history: Array.isArray(d.history)? d.history : [],
@@ -300,6 +322,43 @@
   function unwrong(id){ S.wrong = S.wrong.filter(function(x){ return x!==id; }); }
   function addwrong(id){ if(S.wrong.indexOf(id)<0) S.wrong.push(id); }
 
+  /* ================= 上次进度 ================= */
+  function saveProgress(){
+    if(!cur) return;
+    S.progress = {title: cur.title, mode: cur.mode, idx: cur.idx,
+                  ids: cur.qs.map(function(q){ return q.id; }), ans: cur.ans, ts: Date.now()};
+    save();
+  }
+  function clearProgress(){ if(S.progress){ S.progress = null; save(); } }
+  function progressInfo(){
+    var p = S.progress;
+    if(!p || !p.ids || !p.ids.length) return null;
+    var done = 0, ans = p.ans || {};
+    Object.keys(ans).forEach(function(k){ if(ans[k] && ans[k].answered) done++; });
+    if(!done) return null;
+    return {title: p.title || '上次练习', idx: Math.min((p.idx||0)+1, p.ids.length), total: p.ids.length, done: done};
+  }
+  function resumeProgress(){
+    var p = S.progress;
+    if(!p) return;
+    var qs = (p.ids||[]).map(function(id){ return Q[id]; }).filter(Boolean);
+    if(!qs.length){ toast('上次的题目已不存在'); clearProgress(); return; }
+    cur = {qs: qs, title: p.title || '继续练习', mode: p.mode || 'practice',
+           idx: Math.min(Math.max(p.idx||0, 0), qs.length-1), ans: p.ans || {}};
+    qs.forEach(function(q){
+      if(!cur.ans[q.id]) cur.ans[q.id] = {user:'', sel:'', answered:false, correct:null, score:0, self:0};
+    });
+    renderQuiz(true);
+  }
+  function resumeHtml(){
+    var r = progressInfo();
+    if(!r) return '';
+    return '<div class="resume" data-act="resume">' +
+      '<div class="rt">继续上次：'+esc(r.title)+
+        '<div class="rd">已答 '+r.done+' / '+r.total+' 题 · 停在第 '+r.idx+' 题</div></div>' +
+      '<span class="go">继续 ›</span></div>';
+  }
+
   /* ================= 首页 ================= */
   function renderHome(){
     cur = null;
@@ -317,12 +376,14 @@
         '</div>' +
       '</div>' +
       (STORAGE_OK ? '' : '<div class="warnbar">当前浏览器不允许网页保存本地数据，本次答题记录（错题 / 收藏 / 成绩）关闭后不会保留。用下面的“局域网打开”方式访问即可正常保存。</div>') +
+      resumeHtml() +
       '<div class="sec-title">开始练习</div>' +
       '<div class="grid2">' +
         acard('考','模拟考试','50单选 10多选 15判断 1论述','var(--accent)','var(--accent-l)','exam') +
+        acard('随','随机练习','从 '+BANK.length+' 题抽 20 题','var(--teal)','#E4F7F4','practice-random') +
         acard('练','错题重练','错题本 '+S.wrong.length+' 题，针对性巩固','var(--bad)','var(--bad-l)','practice-wrong') +
         acard('藏','收藏训练','已收藏 '+S.fav.length+' 题','var(--violet)','#F0EDFF','practice-fav') +
-        acard('库','浏览题库','查看全部题目、答案，可收藏','var(--teal)','#E4F7F4','list-all') +
+        acard('库','浏览题库','全部题目、答案与解析','#3D8A9E','#E7F4F7','list-all', true) +
       '</div>' +
       '<div class="sec-title">按章练习<span class="more">共 '+CHS.length+' 章</span></div>' +
       '<div class="chwrap">' +
@@ -343,8 +404,8 @@
     '</div>';
     paint(html);
   }
-  function acard(icon, title, desc, tint, tintL, act){
-    return '<button class="acard" data-act="'+act+'">' +
+  function acard(icon, title, desc, tint, tintL, act, wide){
+    return '<button class="acard'+(wide?' wide':'')+'" data-act="'+act+'">' +
       '<span class="head"><span class="ico" style="background:'+tintL+';color:'+tint+'">'+icon+'</span>' +
       '<span class="t">'+esc(title)+'</span></span>' +
       '<span class="d">'+esc(desc)+'</span></button>';
@@ -430,6 +491,7 @@
       '<div class="qbody">' +
         '<div class="qmeta">' +
           '<span class="chip type">'+TN[q.type]+'</span>' +
+          (q.chapter ? '<span class="chip">'+esc(q.chapter)+'</span>' : '') +
           '<span class="chip">'+SCORE[q.type]+' 分</span>' +
           (q.type==='single'||q.type==='judge' ? '<span class="chip hintchip">点选项即判分</span>' : '') +
           (q.type==='multi' ? '<span class="chip hintchip">可多选，选完确认</span>' : '') +
@@ -441,6 +503,7 @@
       '</div>' +
       '<div class="qbar">'+bar+'</div>';
     paint(html, keep);
+    saveProgress();
   }
   function fbHTML(q, a){
     if(!a.answered) return '';
@@ -558,6 +621,7 @@
     var un = s.qs.filter(function(q){ return !s.ans[q.id].answered; }).length;
     if(un > 0 && !window.confirm('还有 ' + un + ' 题未作答，确定交卷吗？')) return;
     closeSheets();
+    clearProgress();
     renderSummary();
   }
 
@@ -639,15 +703,17 @@
   var expanded = {};
   var listKind = 'all';
   var listLimit = 60;
+  var listChapter = '';
   function currentListKind(){ return listKind; }
+  function byBank(a, b){ return Number(a.id) - Number(b.id); }
   function renderList(kind, keep){
     if(!keep) listLimit = 60;
     listKind = kind;
     var title = kind === 'all' ? '全部题库' : (kind === 'wrong' ? '错题本' : '收藏夹');
     var items;
-    if(kind === 'all') items = BANK;
-    else if(kind === 'wrong') items = S.wrong.map(function(id){ return Q[id]; }).filter(Boolean);
-    else items = S.fav.map(function(id){ return Q[id]; }).filter(Boolean);
+    if(kind === 'all') items = listChapter ? BANK.filter(function(q){ return q.chapter === listChapter; }) : BANK;
+    else if(kind === 'wrong') items = S.wrong.map(function(id){ return Q[id]; }).filter(Boolean).sort(byBank);
+    else items = S.fav.map(function(id){ return Q[id]; }).filter(Boolean).sort(byBank);
 
     var shown = (kind === 'all') ? items.slice(0, listLimit) : items;
     var body;
@@ -669,6 +735,8 @@
           '<button class="star'+(fav?' on':'')+'" data-act="fav-item" data-id="'+q.id+'">★</button></div>' +
           '<div class="l2">' +
             '<span class="chip type">'+TN[q.type]+'</span>' +
+            '<span class="pill gray">第 '+q.no+' 题</span>' +
+            (q.chapter ? '<span class="pill chap">'+esc(q.chapter)+'</span>' : '') +
             (q.type==='essay' ? '<span class="pill gray">主观题</span>' : '<span class="pill">答案 '+q.answer.split('').sort().join('')+'</span>') +
             (kind==='wrong' ? '<button class="link mut" data-act="rm-wrong" data-id="'+q.id+'">移出错题本</button>' : '') +
           '</div></div>';
@@ -681,6 +749,15 @@
         '<div class="tt">'+esc(title)+'</div>' +
         '<span class="chip">'+items.length+' 题</span>' +
       '</div>' +
+      (kind === 'all'
+        ? '<div class="chbar">' +
+            '<button class="chpill'+(listChapter ? '' : ' on')+'" data-act="list-ch" data-ch="">全部<i>'+BANK.length+'</i></button>' +
+            CHS.map(function(ch){
+              var n = 0; BANK.forEach(function(q){ if(q.chapter === ch) n++; });
+              return '<button class="chpill'+(listChapter === ch ? ' on' : '')+'" data-act="list-ch" data-ch="'+esc(ch)+'">'+esc(ch)+'<i>'+n+'</i></button>';
+            }).join('') +
+          '</div>'
+        : '') +
       (items.length && kind !== 'all'
         ? '<div style="padding:0 12px 10px"><button class="btn primary" style="width:100%" data-act="train-'+kind+'">开始训练这 '+items.length+' 题</button></div>'
         : '') +
@@ -737,7 +814,7 @@
           (STORAGE_OK ? '' : '<br><span style="color:var(--bad)">当前环境无法保存本地数据。</span>') +
           '</div>' +
         '</div>' +
-        '<div class="foot">在浏览器菜单中选「添加到主屏幕」，可当 App 一样全屏使用</div>' +
+        '<div class="foot">在浏览器菜单中选「添加到主屏幕」，可当 App 一样全屏使用<br>电脑上答题：按 1-6 选选项，← → 切题，Enter 确认或下一题</div>' +
       '</div>';
     paint(html);
   }
@@ -750,6 +827,9 @@
     var id = t.getAttribute('data-id');
     switch(act){
       case 'exam': startExam(); break;
+      case 'practice-random':
+        startPractice(shuffle(BANK.map(function(q){ return q.id; })).slice(0, 20), '随机练习 · 20 题', 'random'); break;
+      case 'resume': resumeProgress(); break;
       case 'practice-ch':
         var chName = t.getAttribute('data-ch');
         startPractice(BANK.filter(function(q){ return q.chapter === chName; }).map(function(q){ return q.id; }),
@@ -760,7 +840,12 @@
       case 'practice-fav':
         startPractice(S.fav.slice(), '收藏训练', 'fav'); break;
       case 'retry-wrong': startPractice((window.__retry||[]).map(function(q){return q.id;}), '错题重练', 'wrong'); break;
-      case 'list-all': renderList('all'); break;
+      case 'list-all': listChapter = ''; renderList('all'); break;
+      case 'list-ch':
+        listChapter = t.getAttribute('data-ch') || '';
+        listLimit = 60;
+        renderList('all');
+        break;
       case 'list-wrong': renderList('wrong'); break;
       case 'list-fav': renderList('favorites'); break;
       case 'train-wrong': startPractice(S.wrong.slice(), '错题重练', 'wrong'); break;
@@ -784,14 +869,19 @@
       case 'finish': finishQuiz(); break;
       case 'toggle-item':
         if(expanded[id]) delete expanded[id]; else expanded[id] = true;
-        renderList(currentListKind()); break;
+        renderList(currentListKind(), true);
+        if(expanded[id]){
+          var oe = document.querySelector('.item.open');
+          if(oe && oe.scrollIntoView){ try{ oe.scrollIntoView({block:'nearest'}); }catch(e){} }
+        }
+        break;
       case 'fav-item':
         var fi = S.fav.indexOf(id);
         if(fi >= 0){ S.fav.splice(fi,1); toast('已取消收藏'); }
         else { S.fav.push(id); toast('已加入收藏'); }
-        save(); renderList(currentListKind()); break;
+        save(); renderList(currentListKind(), true); break;
       case 'rm-wrong':
-        unwrong(id); save(); toast('已移出错题本'); renderList(currentListKind()); break;
+        unwrong(id); save(); toast('已移出错题本'); renderList(currentListKind(), true); break;
       case 'set-scale':
         S.ui.scale = parseFloat(t.getAttribute('data-v')); save(); applyScale(); renderSettings(); break;
       case 'clear-wrong':
@@ -802,6 +892,34 @@
         if(window.confirm('清空历史成绩？')){ S.history = []; save(); renderSettings(); toast('已清空'); } break;
     }
   });
+
+  /* 电脑上可用键盘：1-6 选项、←/→ 切题、Enter 确认或下一题 */
+  document.addEventListener('keydown', function(e){
+    if(e.metaKey || e.ctrlKey || e.altKey) return;
+    var tag = (e.target.tagName || '').toLowerCase();
+    if(tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if(!cur) return;
+    var q = cur.qs[cur.idx], a = cur.ans[q.id];
+    if(!q || !a) return;
+    var k = e.key;
+    if(k === 'ArrowLeft'){ prevQ(); e.preventDefault(); return; }
+    if(k === 'ArrowRight'){ nextQ(); e.preventDefault(); return; }
+    if(k === 'Enter'){
+      if(!a.answered){
+        if(q.type === 'multi' || q.type === 'essay') submitQ();
+        else if(a.sel) gradeNow();
+      } else if(cur.idx < cur.qs.length - 1){ nextQ(); }
+      e.preventDefault(); return;
+    }
+    if(a.answered) return;
+    var letters = Object.keys(q.options || {}).sort();
+    var i2 = -1;
+    if(/^[1-9]$/.test(k)) i2 = parseInt(k, 10) - 1;
+    else if(/^[a-zA-Z]$/.test(k)) i2 = letters.indexOf(k.toUpperCase());
+    if(i2 >= 0 && i2 < letters.length){ pick(letters[i2]); e.preventDefault(); }
+  });
+  window.addEventListener('offline', function(){ toast('已离线，仍可继续做题'); });
+  window.addEventListener('online', function(){ toast('已恢复联网'); });
 
   document.addEventListener('input', function(e){
     if(e.target.id === 'selfScore'){
