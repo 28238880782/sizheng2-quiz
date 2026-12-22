@@ -385,14 +385,16 @@
         acard('藏','收藏训练','已收藏 '+S.fav.length+' 题','var(--violet)','#F0EDFF','practice-fav') +
         acard('库','浏览题库','全部题目、答案与解析','#3D8A9E','#E7F4F7','list-all', true) +
       '</div>' +
-      '<div class="sec-title">按章练习<span class="more">共 '+CHS.length+' 章</span></div>' +
-      '<div class="chwrap">' +
-        CHS.map(function(ch){
-          var n = 0; BANK.forEach(function(q){ if(q.chapter === ch) n++; });
-          return '<button class="chbtn" data-act="practice-ch" data-ch="'+esc(ch)+'">' +
-            '<span>'+esc(ch)+'</span><i>'+n+'</i></button>';
-        }).join('') +
-      '</div>' +
+      (CHS.length
+        ? '<div class="sec-title">按章练习<span class="more">共 '+CHS.length+' 章</span></div>' +
+          '<div class="chwrap">' +
+            CHS.map(function(ch){
+              var n = 0; BANK.forEach(function(q){ if(q.chapter === ch) n++; });
+              return '<button class="chbtn" data-act="practice-ch" data-ch="'+esc(ch)+'">' +
+                '<span>'+esc(ch)+'</span><i>'+n+'</i></button>';
+            }).join('') +
+          '</div>'
+        : '') +
       '<div class="sec-title">我的题本</div>' +
       '<div class="rows">' +
         row('错题本','已收录 '+S.wrong.length+' 题','list-wrong') +
@@ -735,7 +737,7 @@
           '<button class="star'+(fav?' on':'')+'" data-act="fav-item" data-id="'+q.id+'">★</button></div>' +
           '<div class="l2">' +
             '<span class="chip type">'+TN[q.type]+'</span>' +
-            '<span class="pill gray">第 '+q.no+' 题</span>' +
+            (q.no ? '<span class="pill gray">第 '+q.no+' 题</span>' : '') +
             (q.chapter ? '<span class="pill chap">'+esc(q.chapter)+'</span>' : '') +
             (q.type==='essay' ? '<span class="pill gray">主观题</span>' : '<span class="pill">答案 '+q.answer.split('').sort().join('')+'</span>') +
             (kind==='wrong' ? '<button class="link mut" data-act="rm-wrong" data-id="'+q.id+'">移出错题本</button>' : '') +
@@ -749,7 +751,7 @@
         '<div class="tt">'+esc(title)+'</div>' +
         '<span class="chip">'+items.length+' 题</span>' +
       '</div>' +
-      (kind === 'all'
+      (kind === 'all' && CHS.length
         ? '<div class="chbar">' +
             '<button class="chpill'+(listChapter ? '' : ' on')+'" data-act="list-ch" data-ch="">全部<i>'+BANK.length+'</i></button>' +
             CHS.map(function(ch){
