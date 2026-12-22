@@ -1,5 +1,5 @@
 /* 思政答题 · 离线缓存（页面走 网络优先，离线时回退缓存，保证更新后立刻生效） */
-const CACHE = 'szq2-v3';
+const CACHE = 'szq2-v4';
 const SHELL = [
   './',
   './index.html',

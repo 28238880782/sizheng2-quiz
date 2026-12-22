@@ -286,6 +286,9 @@
   var app = document.getElementById('app');
   var toastEl = document.getElementById('toast');
   var toastTimer = null;
+  function refPrefix(a){
+    return (a.charAt(0) === '（' || a.indexOf('答题要点') === 0) ? '' : '参考答案：';
+  }
   function esc(s){
     return String(s==null?'':s).replace(/[&<>"']/g, function(c){
       return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
@@ -395,6 +398,13 @@
             }).join('') +
           '</div>'
         : '') +
+      '<div class="sec-title">按题型练习</div>' +
+      '<div class="chwrap">' +
+        ['single','multi','judge','essay'].map(function(t){
+          return '<button class="chbtn" data-act="practice-type" data-t="'+t+'">' +
+            '<span>'+TN[t]+'</span><i>'+POOL(t).length+'</i></button>';
+        }).join('') +
+      '</div>' +
       '<div class="sec-title">我的题本</div>' +
       '<div class="rows">' +
         row('错题本','已收录 '+S.wrong.length+' 题','list-wrong') +
@@ -511,7 +521,7 @@
     if(!a.answered) return '';
     var mine = a.user || '';
     if(q.type === 'essay'){
-      var ref = q.answer ? '<div class="ref">' + (q.answer.charAt(0) === '（' ? esc(q.answer) : '参考答案：' + esc(q.answer)) + '</div>'
+      var ref = q.answer ? '<div class="ref">' + refPrefix(q.answer) + esc(q.answer) + '</div>'
         : '<div class="ref">参考角度：阐明定义与内涵，说明意义与原因，结合实际谈措施。</div>';
       return '<div class="fb good"><b>已记录自评 '+a.self+' 分</b>'+ref+'</div>';
     }
@@ -730,7 +740,7 @@
           detail = '<div class="detail">' + Object.keys(q.options).sort().map(function(L){
             var isAns = q.answer.indexOf(L) >= 0;
             return '<div class="o'+(isAns?' ans':'')+'">'+L+'. '+esc(q.options[L])+'</div>';
-          }).join('') + (q.type==='essay' ? '<div class="o">'+(q.answer ? (q.answer.charAt(0)==='（' ? esc(q.answer) : '参考答案：'+esc(q.answer)) : '论述题：无标准答案，结合要点自评')+'</div>' : '') + '</div>';
+          }).join('') + (q.type==='essay' ? '<div class="o">'+(q.answer ? (refPrefix(q.answer) + esc(q.answer)) : '论述题：原卷未提供参考答案，按要点自评')+'</div>' : '') + '</div>';
         }
         return '<div class="item'+(open?' open':'')+'">' +
           '<div class="l1"><div class="st" data-act="toggle-item" data-id="'+q.id+'">'+esc(q.stem)+detail+'</div>' +
@@ -832,6 +842,10 @@
       case 'practice-random':
         startPractice(shuffle(BANK.map(function(q){ return q.id; })).slice(0, 20), '随机练习 · 20 题', 'random'); break;
       case 'resume': resumeProgress(); break;
+      case 'practice-type':
+        var tt = t.getAttribute('data-t');
+        startPractice(POOL(tt).map(function(q){ return q.id; }), '专项练习 · ' + TN[tt], 'type');
+        break;
       case 'practice-ch':
         var chName = t.getAttribute('data-ch');
         startPractice(BANK.filter(function(q){ return q.chapter === chName; }).map(function(q){ return q.id; }),
