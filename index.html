@@ -213,6 +213,17 @@
   .resume .rd{font-size:.7rem;color:#6C7AA5;font-weight:400;margin-top:3px}
   .resume .go{font-size:.76rem;color:var(--accent);font-weight:600;flex:none}
   .pill.chap{background:#EEF1F8;color:#5C6270;font-weight:500;max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* ===== 导出弹窗 ===== */
+  .exrow{display:flex;flex-direction:column;gap:9px}
+  .exbtn{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;
+    background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;
+    color:inherit;transition:transform .13s cubic-bezier(.34,1.56,.64,1),background .13s}
+  .exbtn:active{transform:scale(.98);background:var(--accent-l)}
+  .exbtn b{font-size:.9rem;font-weight:600}
+  .exbtn i{font-style:normal;font-size:.72rem;color:var(--muted);line-height:1.45}
+  .exnote{margin-top:11px;font-size:.7rem;color:var(--muted);line-height:1.6}
+  .exarea{width:100%;height:170px;margin-top:4px;padding:10px;border-radius:12px;border:1px solid var(--line);
+    background:var(--card2);color:inherit;font-size:.76rem;line-height:1.6;resize:none;-webkit-user-select:all;user-select:all}
   /* ===== 题库章节筛选条 ===== */
   .chbar{display:flex;gap:6px;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}
   .chbar::-webkit-scrollbar{display:none}
@@ -322,6 +333,126 @@
     if(keepScroll){ window.scrollTo(0, y); } else { window.scrollTo(0, 0); }
   }
   function closeSheets(){ Array.prototype.forEach.call(document.querySelectorAll('.mask'), function(m){ m.remove(); }); }
+
+  /* ================= 导出错题本 / 收藏夹 ================= */
+  function exportItems(kind){
+    var arr = kind === 'wrong' ? S.wrong.map(function(id){ return Q[id]; })
+                              : S.fav.map(function(id){ return Q[id]; });
+    return arr.filter(Boolean).sort(byBank);
+  }
+  function exportName(kind){ return kind === 'wrong' ? '错题本' : '收藏夹'; }
+  function csvCell(v){
+    var t = String(v == null ? '' : v);
+    return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  }
+  function exportText(kind){
+    var items = exportItems(kind);
+    var out = ['《' + (document.title || '思政题库答题') + '》' + exportName(kind) + ' · 共 ' + items.length + ' 题',
+               '导出时间：' + nowStr(), ''];
+    items.forEach(function(q, i){
+      var tag = TN[q.type] + (q.chapter ? ' · ' + q.chapter : '');
+      out.push((i + 1) + '. 【' + tag + '】' + q.stem);
+      Object.keys(q.options || {}).sort().forEach(function(L){
+        out.push('   ' + L + '. ' + q.options[L]);
+      });
+      if(q.type === 'essay') out.push('   【参考】' + (q.answer || '原卷未提供参考答案，按要点自评'));
+      else out.push('   【答案】' + q.answer.split('').sort().join(''));
+      out.push('');
+    });
+    out.push('—— 由「思政题库答题 · 手机版」导出');
+    return out.join('\n');
+  }
+  function exportCsv(kind){
+    var items = exportItems(kind);
+    var rows = [['序号','题型','题干','选项A','选项B','选项C','选项D','选项E','选项F','答案','章节'].join(',')];
+    items.forEach(function(q, i){
+      var ans = q.type === 'essay' ? (q.answer || '') : q.answer.split('').sort().join('');
+      var row = [String(i + 1), TN[q.type], q.stem,
+                 q.options.A || '', q.options.B || '', q.options.C || '',
+                 q.options.D || '', q.options.E || '', q.options.F || '',
+                 ans, q.chapter || ''];
+      rows.push(row.map(csvCell).join(','));
+    });
+    return '\ufeff' + rows.join('\r\n');
+  }
+  function copyText(t){
+    var settled = false;
+    var done = function(){ if(settled) return; settled = true; toast('已复制，可直接粘贴发送'); closeSheets(); };
+    var fail = function(){ if(settled) return; settled = true; fallbackCopy(t, done); };
+    var guard = setTimeout(fail, 900);
+    if(navigator.clipboard && window.isSecureContext){
+      navigator.clipboard.writeText(t).then(function(){ clearTimeout(guard); done(); },
+        function(){ clearTimeout(guard); fail(); });
+    } else { clearTimeout(guard); fail(); }
+  }
+  function fallbackCopy(t, ok){
+    var ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly','');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select(); ta.setSelectionRange(0, t.length);
+    var done = false;
+    try{ done = document.execCommand('copy'); }catch(e){ done = false; }
+    ta.remove();
+    if(done){ ok(); } else { manualCopy(t); }
+  }
+  function manualCopy(t){
+    closeSheets();
+    var mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = '<div class=\"sheet\">' +
+      '<div class=\"sh-t\">手动复制<span>长按文本框 → 全选 → 复制</span></div>' +
+      '<textarea class=\"exarea\" readonly></textarea>' +
+      '<div class=\"sh-f\"><button class=\"btn soft\" data-act=\"closeSheet\">关闭</button></div>' +
+    '</div>';
+    document.body.appendChild(mask);
+    var ta = mask.querySelector('.exarea');
+    ta.value = t; ta.focus(); ta.select(); ta.setSelectionRange(0, t.length);
+  }
+  function downloadFile(name, content, mime){
+    try{
+      var blob = new Blob([content], {type: mime});
+      if(window.navigator && window.navigator.msSaveBlob){ window.navigator.msSaveBlob(blob, name); toast('已保存：' + name); return; }
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = name; a.rel = 'noopener';
+      a.style.cssText = 'position:fixed;left:-9999px';
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 2000);
+      toast('已导出：' + name); closeSheets();
+    }catch(e){ toast('导出失败，请改用「复制文本」'); }
+  }
+  function fileStamp(){
+    var d = new Date(), p = function(n){ return (n<10?'0':'')+n; };
+    return d.getFullYear() + p(d.getMonth()+1) + p(d.getDate());
+  }
+  function openExport(kind){
+    var items = exportItems(kind);
+    if(!items.length){ toast('暂无可导出的题目'); return; }
+    closeSheets();
+    var mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = '<div class="sheet">' +
+      '<div class="sh-t">导出' + exportName(kind) + '<span>共 ' + items.length + ' 题</span></div>' +
+      '<div class="exrow">' +
+        '<button class="exbtn" data-act="export-copy" data-kind="' + kind + '"><b>复制文本</b><i>发微信 / QQ、粘到备忘录，最省事</i></button>' +
+        '<button class="exbtn" data-act="export-txt" data-kind="' + kind + '"><b>下载 TXT</b><i>纯文本，题目 + 选项 + 答案</i></button>' +
+        '<button class="exbtn" data-act="export-csv" data-kind="' + kind + '"><b>下载 CSV</b><i>表格格式，Excel / WPS 可直接打开</i></button>' +
+      '</div>' +
+      '<div class="exnote">导出内容含题号、题型、题干、全部选项与标准答案，按题库原顺序排列。<br>' +
+      '手机上若下载没反应，先用「复制文本」；iPhone 下载后在「文件」App 里找。</div>' +
+      '<div class="sh-f"><button class="btn soft" data-act="closeSheet">关闭</button></div>' +
+    '</div>';
+    mask.addEventListener('click', function(e){ if(e.target === mask) mask.remove(); });
+    document.body.appendChild(mask);
+  }
+  function doExport(kind, mode){
+    if(mode === 'copy'){ copyText(exportText(kind)); return; }
+    if(mode === 'txt'){ downloadFile('思政' + exportName(kind) + '_' + fileStamp() + '.txt', exportText(kind), 'text/plain;charset=utf-8'); return; }
+    downloadFile('思政' + exportName(kind) + '_' + fileStamp() + '.csv', exportCsv(kind), 'text/csv;charset=utf-8');
+  }
+  function unwrong(id){ S.wrong = S.wrong.filter(function(x){ return x!==id; }); }
+  function addwrong(id){ if(S.wrong.indexOf(id)<0) S.wrong.push(id); }
   function unwrong(id){ S.wrong = S.wrong.filter(function(x){ return x!==id; }); }
   function addwrong(id){ if(S.wrong.indexOf(id)<0) S.wrong.push(id); }
 
@@ -771,7 +902,10 @@
           '</div>'
         : '') +
       (items.length && kind !== 'all'
-        ? '<div style="padding:0 12px 10px"><button class="btn primary" style="width:100%" data-act="train-'+kind+'">开始训练这 '+items.length+' 题</button></div>'
+        ? '<div style="display:flex;gap:8px;padding:0 12px 10px">' +
+            '<button class="btn primary" style="flex:1" data-act="train-'+kind+'">开始训练这 '+items.length+' 题</button>' +
+            '<button class="btn soft" style="flex:none;padding:12px 18px" data-act="export-'+kind+'">导出</button>' +
+          '</div>'
         : '') +
       '<div class="list">'+body+'</div>' +
       (kind === 'all' && items.length > shown.length
@@ -811,6 +945,11 @@
             return '<button class="btn '+(on?'primary':'soft')+'" data-act="set-scale" data-v="'+it[0]+'">'+it[1]+'</button>';
           }).join('') +
         '</div>' +
+        '<div class="sec-title">导出</div>' +
+        '<div class="rows">' +
+          '<div class="row" data-act="export-wrong"><div class="rt">导出错题本<div class="rd">'+S.wrong.length+' 题 · 复制文本 / TXT / CSV</div></div><div class="chev">›</div></div>' +
+          '<div class="row" data-act="export-favorites"><div class="rt">导出收藏夹<div class="rd">'+S.fav.length+' 题 · 复制文本 / TXT / CSV</div></div><div class="chev">›</div></div>' +
+        '</div>' +
         '<div class="sec-title">数据管理</div>' +
         '<div class="rows">' +
           '<div class="row" data-act="clear-wrong"><div class="rt">清空错题本<div class="rd">当前 '+S.wrong.length+' 题</div></div><div class="chev">›</div></div>' +
@@ -819,7 +958,7 @@
         '</div>' +
         '<div class="sec-title">关于</div>' +
         '<div class="rows" style="padding:13px 14px">' +
-          '<div style="font-size:.8rem;color:var(--sub);line-height:1.7">大学思政课II 题库答题 · 手机网页版 v1.3<br>' +
+          '<div style="font-size:.8rem;color:var(--sub);line-height:1.7">大学思政课II 题库答题 · 手机网页版 v1.4<br>' +
           '题库共 '+BANK.length+' 题（单选 '+POOL('single').length+' · 多选 '+POOL('multi').length +
           ' · 判断 '+POOL('judge').length+' · 论述 '+POOL('essay').length+'）<br>' +
           '全部功能离线可用，记录保存在本机浏览器，不上传任何数据。' +
@@ -851,6 +990,11 @@
         startPractice(BANK.filter(function(q){ return q.chapter === chName; }).map(function(q){ return q.id; }),
           '章节练习 · ' + chName, 'chapter'); break;
       case 'list-more': listLimit += 60; renderList(currentListKind(), true); break;
+      case 'export-wrong': openExport('wrong'); break;
+      case 'export-favorites': openExport('favorites'); break;
+      case 'export-copy': doExport(t.getAttribute('data-kind'), 'copy'); break;
+      case 'export-txt': doExport(t.getAttribute('data-kind'), 'txt'); break;
+      case 'export-csv': doExport(t.getAttribute('data-kind'), 'csv'); break;
       case 'practice-wrong':
         startPractice(S.wrong.slice(), '错题重练', 'wrong'); break;
       case 'practice-fav':
