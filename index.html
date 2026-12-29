@@ -453,8 +453,6 @@
   }
   function unwrong(id){ S.wrong = S.wrong.filter(function(x){ return x!==id; }); }
   function addwrong(id){ if(S.wrong.indexOf(id)<0) S.wrong.push(id); }
-  function unwrong(id){ S.wrong = S.wrong.filter(function(x){ return x!==id; }); }
-  function addwrong(id){ if(S.wrong.indexOf(id)<0) S.wrong.push(id); }
 
   /* ================= 上次进度 ================= */
   function saveProgress(){
@@ -469,7 +467,7 @@
     if(!p || !p.ids || !p.ids.length) return null;
     var done = 0, ans = p.ans || {};
     Object.keys(ans).forEach(function(k){ if(ans[k] && ans[k].answered) done++; });
-    if(!done) return null;
+    if(!done && !(p.idx > 0)) return null;
     return {title: p.title || '上次练习', idx: Math.min((p.idx||0)+1, p.ids.length), total: p.ids.length, done: done};
   }
   function resumeProgress(){
@@ -489,8 +487,29 @@
     if(!r) return '';
     return '<div class="resume" data-act="resume">' +
       '<div class="rt">继续上次：'+esc(r.title)+
-        '<div class="rd">已答 '+r.done+' / '+r.total+' 题 · 停在第 '+r.idx+' 题</div></div>' +
+        '<div class="rd">'+(r.done ? '已答 '+r.done+' / '+r.total+' 题 · 停在第 '+r.idx+' 题'
+                                : '停在第 '+r.idx+' 题 · 还没作答')+'</div></div>' +
       '<span class="go">继续 ›</span></div>';
+  }
+
+  /* ================= 自动保存 / 继续上次 ================= */
+  function askResume(){
+    var r = progressInfo();
+    if(!r) return;
+    if(document.querySelector('.mask')) return;
+    var mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = '<div class="sheet">' +
+      '<div class="sh-t">有未完成的练习<span>'+esc(r.title)+'</span></div>' +
+      '<div class="exnote" style="margin-top:0;font-size:.82rem;line-height:1.7">' +
+        '已答 '+r.done+' / '+r.total+' 题，停在第 '+r.idx+' 题。<br>' +
+        '做题过程会自动保存，刷新、关掉页面、切到别的 App 都不会丢，随时能接着做。</div>' +
+      '<div class="exrow" style="margin-top:13px">' +
+        '<button class="exbtn" data-act="resume-now"><b>继续做题（第 '+r.idx+' 题）</b><i>从上次停下的位置接着答，已答的题保留</i></button>' +
+        '<button class="exbtn" data-act="resume-drop"><b>放弃，从头开始</b><i>清空这次进度，回到首页重新选</i></button>' +
+      '</div>' +
+    '</div>';
+    document.body.appendChild(mask);
   }
 
   /* ================= 首页 ================= */
@@ -958,7 +977,7 @@
         '</div>' +
         '<div class="sec-title">关于</div>' +
         '<div class="rows" style="padding:13px 14px">' +
-          '<div style="font-size:.8rem;color:var(--sub);line-height:1.7">大学思政课II 题库答题 · 手机网页版 v1.4<br>' +
+          '<div style="font-size:.8rem;color:var(--sub);line-height:1.7">大学思政课II 题库答题 · 手机网页版 v1.5<br>' +
           '题库共 '+BANK.length+' 题（单选 '+POOL('single').length+' · 多选 '+POOL('multi').length +
           ' · 判断 '+POOL('judge').length+' · 论述 '+POOL('essay').length+'）<br>' +
           '全部功能离线可用，记录保存在本机浏览器，不上传任何数据。' +
@@ -980,7 +999,9 @@
       case 'exam': startExam(); break;
       case 'practice-random':
         startPractice(shuffle(BANK.map(function(q){ return q.id; })).slice(0, 20), '随机练习 · 20 题', 'random'); break;
-      case 'resume': resumeProgress(); break;
+      case 'resume': closeSheets(); resumeProgress(); break;
+      case 'resume-now': closeSheets(); resumeProgress(); break;
+      case 'resume-drop': closeSheets(); clearProgress(); renderHome(); toast('已放弃上次进度'); break;
       case 'practice-type':
         var tt = t.getAttribute('data-t');
         startPractice(POOL(tt).map(function(q){ return q.id; }), '专项练习 · ' + TN[tt], 'type');
@@ -1078,6 +1099,8 @@
     else if(/^[a-zA-Z]$/.test(k)) i2 = letters.indexOf(k.toUpperCase());
     if(i2 >= 0 && i2 < letters.length){ pick(letters[i2]); e.preventDefault(); }
   });
+  window.addEventListener('pagehide', function(){ if(cur) saveProgress(); });
+  document.addEventListener('visibilitychange', function(){ if(document.hidden && cur) saveProgress(); });
   window.addEventListener('offline', function(){ toast('已离线，仍可继续做题'); });
   window.addEventListener('online', function(){ toast('已恢复联网'); });
 
@@ -1093,6 +1116,7 @@
   /* ================= 启动 ================= */
   applyScale();
   renderHome();
+  setTimeout(askResume, 260);
 })();
 </script>
 <script>
