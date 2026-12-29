@@ -492,6 +492,26 @@
       '<span class="go">继续 ›</span></div>';
   }
 
+
+  /* ================= 应用内确认弹窗 ================= */
+  var _cfm = null;
+  function askConfirm(o){
+    closeSheets();
+    var mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = '<div class="sheet">' +
+      '<div class="sh-t">' + esc(o.title) + (o.sub ? '<span>' + esc(o.sub) + '</span>' : '') + '</div>' +
+      (o.desc ? '<div class="exnote" style="margin-top:0;font-size:.82rem;line-height:1.7">' + o.desc + '</div>' : '') +
+      '<div class="exrow" style="margin-top:13px">' +
+        '<button class="exbtn" data-act="cfm-ok"><b style="' + (o.danger ? 'color:#C0392B' : '') + '">' + esc(o.ok) + '</b><i>' + esc(o.okDesc || '') + '</i></button>' +
+        '<button class="exbtn" data-act="cfm-cancel"><b>' + esc(o.cancel || '取消') + '</b><i>' + esc(o.cancelDesc || '什么都不做，保持现状') + '</i></button>' +
+      '</div>' +
+    '</div>';
+    mask.addEventListener('click', function(e){ if(e.target === mask) mask.remove(); });
+    document.body.appendChild(mask);
+    _cfm = o;
+  }
+
   /* ================= 自动保存 / 继续上次 ================= */
   function askResume(){
     var r = progressInfo();
@@ -781,7 +801,21 @@
     if(!cur) return;
     var s = cur;
     var un = s.qs.filter(function(q){ return !s.ans[q.id].answered; }).length;
-    if(un > 0 && !window.confirm('还有 ' + un + ' 题未作答，确定交卷吗？')) return;
+    if(un > 0){
+      askConfirm({
+        title: '还有 ' + un + ' 题没作答',
+        sub: '共 ' + s.qs.length + ' 题',
+        desc: '现在交卷，未作答的题按 0 分计入总分；交卷后本次练习结束，不能回来改。',
+        ok: '确定交卷', okDesc: '立即算分并生成成绩总结',
+        cancel: '再检查一下', cancelDesc: '回到答题卡把没答的补上',
+        danger: true, onOk: doFinish
+      });
+      return;
+    }
+    doFinish();
+  }
+  function doFinish(){
+    if(!cur) return;
     closeSheets();
     clearProgress();
     renderSummary();
@@ -871,7 +905,7 @@
   function renderList(kind, keep){
     if(!keep) listLimit = 60;
     listKind = kind;
-    var title = kind === 'all' ? '全部题库' : (kind === 'wrong' ? '错题本' : '收藏夹');
+    var title = kind === 'all' ? (listChapter || '全部题库') : (kind === 'wrong' ? '错题本' : '收藏夹');
     var items;
     if(kind === 'all') items = listChapter ? BANK.filter(function(q){ return q.chapter === listChapter; }) : BANK;
     else if(kind === 'wrong') items = S.wrong.map(function(id){ return Q[id]; }).filter(Boolean).sort(byBank);
@@ -977,7 +1011,7 @@
         '</div>' +
         '<div class="sec-title">关于</div>' +
         '<div class="rows" style="padding:13px 14px">' +
-          '<div style="font-size:.8rem;color:var(--sub);line-height:1.7">大学思政课II 题库答题 · 手机网页版 v1.5<br>' +
+          '<div style="font-size:.8rem;color:var(--sub);line-height:1.7">大学思政课II 题库答题 · 手机网页版 v1.6<br>' +
           '题库共 '+BANK.length+' 题（单选 '+POOL('single').length+' · 多选 '+POOL('multi').length +
           ' · 判断 '+POOL('judge').length+' · 论述 '+POOL('essay').length+'）<br>' +
           '全部功能离线可用，记录保存在本机浏览器，不上传任何数据。' +
@@ -1035,7 +1069,7 @@
       case 'settings': renderSettings(); break;
       case 'home': closeSheets(); renderHome(); break;
       case 'quit':
-        if(cur && answeredCount() > 0 && !window.confirm('退出后本次答题进度不会保存，确定退出吗？')) return;
+        if(cur && answeredCount() > 0) toast('进度已自动保存，下次打开可继续');
         renderHome(); break;
       case 'pick': pick(t.getAttribute('data-l')); break;
       case 'submit': submitQ(); break;
@@ -1044,6 +1078,8 @@
       case 'fav': toggleFav(); break;
       case 'card': openCard(); break;
       case 'closeSheet': closeSheets(); break;
+      case 'cfm-ok': var _o = _cfm; _cfm = null; closeSheets(); if(_o && _o.onOk) _o.onOk(); break;
+      case 'cfm-cancel': _cfm = null; closeSheets(); break;
       case 'jump':
         cur.idx = parseInt(t.getAttribute('data-i'),10);
         closeSheets(); renderQuiz(false); break;
@@ -1066,11 +1102,26 @@
       case 'set-scale':
         S.ui.scale = parseFloat(t.getAttribute('data-v')); save(); applyScale(); renderSettings(); break;
       case 'clear-wrong':
-        if(window.confirm('清空错题本？')){ S.wrong = []; save(); renderSettings(); toast('已清空'); } break;
+        askConfirm({ title: '清空错题本？', sub: '当前 ' + S.wrong.length + ' 题',
+          desc: '错题记录会全部删除，且无法恢复；题库原题仍在，以后再答错会重新收录。',
+          ok: '清空错题本', okDesc: '删除全部 ' + S.wrong.length + ' 条错题记录',
+          cancel: '不清空', cancelDesc: '保留现在的错题本', danger: true,
+          onOk: function(){ S.wrong = []; save(); renderSettings(); toast('已清空错题本'); } });
+        break;
       case 'clear-fav':
-        if(window.confirm('清空收藏夹？')){ S.fav = []; save(); renderSettings(); toast('已清空'); } break;
+        askConfirm({ title: '清空收藏夹？', sub: '当前 ' + S.fav.length + ' 题',
+          desc: '收藏记录会全部删除，且无法恢复。',
+          ok: '清空收藏夹', okDesc: '删除全部 ' + S.fav.length + ' 条收藏',
+          cancel: '不清空', cancelDesc: '保留现在的收藏夹', danger: true,
+          onOk: function(){ S.fav = []; save(); renderSettings(); toast('已清空收藏夹'); } });
+        break;
       case 'clear-history':
-        if(window.confirm('清空历史成绩？')){ S.history = []; save(); renderSettings(); toast('已清空'); } break;
+        askConfirm({ title: '清空历史成绩？', sub: '当前 ' + S.history.length + ' 次',
+          desc: '历史成绩记录会全部删除，且无法恢复。',
+          ok: '清空历史成绩', okDesc: '删除全部 ' + S.history.length + ' 条成绩',
+          cancel: '不清空', cancelDesc: '保留现在的历史成绩', danger: true,
+          onOk: function(){ S.history = []; save(); renderSettings(); toast('已清空历史成绩'); } });
+        break;
     }
   });
 
